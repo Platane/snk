@@ -27,16 +27,29 @@ impl Add for Cost {
         sum
     }
 }
+impl AddAssign for Cost {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = self.add(rhs)
+    }
+}
 impl Sub for Cost {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
+        debug_assert!(
+            [
+                Color::Empty,
+                Color::Color1,
+                Color::Color2,
+                Color::Color3,
+                Color::Color4
+            ]
+            .iter()
+            .all(|&c| self.get_color_count(c) >= rhs.get_color_count(c)),
+            "invariant: can't have negative cost"
+        );
+
         Self(self.0 - rhs.0)
-    }
-}
-impl AddAssign for Cost {
-    fn add_assign(&mut self, rhs: Self) {
-        *self = self.add(rhs)
     }
 }
 impl SubAssign for Cost {

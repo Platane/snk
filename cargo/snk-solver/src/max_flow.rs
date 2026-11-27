@@ -1,221 +1,209 @@
 use std::{
-    collections::{HashMap, VecDeque},
-    vec,
+    collections::{BinaryHeap, HashMap},
+    debug_assert_eq,
+    fmt::Debug,
+    hash::Hash,
 };
 
-use snk_grid::{
-    direction::{DIRECTIONS, add_direction},
-    grid::Grid,
-    point::Point,
-};
+pub fn get_max_flow<Node, EdgeIterator>(
+    get_edges: impl Fn(Node) -> EdgeIterator,
+    get_cost: impl Fn(Node, Node) -> i64,
+    get_capacity: impl Fn(Node, Node) -> i64,
+    source: Node,
+    get_is_sink: impl Fn(Node) -> bool,
+) -> HashMap<(Node, Node), i64>
+where
+    Node: Copy + Eq + Hash + Debug + PartialOrd,
+    EdgeIterator: Iterator<Item = Node>,
+{
+    let mut flow = HashMap::<(Node, Node), i64>::new();
 
-//
-
-pub fn get_max_flow(grid: &Grid<bool>, sink: Point, source: Point) -> u32 {
-    let mut flow_map: FlowMap = HashMap::new();
-
-    let get_capacity = |from: FlowNode, to: FlowNode| {
-        if let FlowNode::IN(p1) = from
-            && let FlowNode::OUT(p2) = to
-            && p1 == p2
-        {
-            return 1;
+    let get_flow = |flow: &HashMap<(Node, Node), i64>, a: Node, b: Node| {
+        if a < b {
+            flow.get(&(a, b)).map(|v| *v)
+        } else {
+            flow.get(&(b, a)).map(|v| -v)
         }
-
-        if let FlowNode::OUT(p1) = from
-            && let FlowNode::IN(p2) = to
-            && p1 != p2
-        // assuming p1 and p2 are neightbourn
-        {
-            return 1;
-        }
-        0
-    };
-    let get_edges = |from: FlowNode| {
-        let p = match from {
-            FlowNode::IN(p) => p,
-            FlowNode::OUT(p) => p,
-        };
-
-        DIRECTIONS
-            .iter()
-            .map(move |dir| add_direction(p, *dir))
-            .filter(|next_point| grid.get_inside(*next_point) == Some(true))
-            .chain(std::iter::once(p))
-            .map(move |next_point| match from {
-                FlowNode::IN(_) => FlowNode::OUT(next_point),
-                FlowNode::OUT(_) => FlowNode::IN(next_point),
-            })
+        .unwrap_or_default()
     };
 
-    let sink_node = FlowNode::IN(sink);
-    let source_node = FlowNode::OUT(source);
+    let add_flow = |flow: &mut HashMap<(Node, Node), i64>, a: Node, b: Node, delta: i64| {
+        if a < b {
+            flow.insert(
+                (a, b),
+                flow.get(&(a, b)).map(|v| *v).unwrap_or_default() + delta,
+            );
+        } else {
+            flow.insert(
+                (b, a),
+                -(flow.get(&(b, a)).map(|v| -v).unwrap_or_default() + delta),
+            );
+        }
+    };
 
-    while let Some(path) = {
-        let mut predecessor = HashMap::<FlowNode, FlowNode>::new();
-        let mut open_list = VecDeque::<FlowNode>::new();
+    let mut cost = 0;
+    while let Some(mut path) = get_next_path_in_flow_graph(
+        &get_edges,
+        &get_cost,
+        &get_capacity,
+        source,
+        &get_is_sink,
+        |a, b| get_flow(&flow, a, b),
+        cost,
+    ) {
+        path.reverse();
 
-        open_list.push_back(source_node);
-        predecessor.insert(source_node, source_node);
+        for (a, b) in path.iter().zip(path.iter().skip(1)) {
+            add_flow(&mut flow, *a, *b, 1);
+            cost += get_cost(*a, *b);
+        }
+    }
 
-        while let Some(from) = open_list.pop_front() {
-            if from == sink_node {
+    flow
+}
+
+pub fn get_next_path_in_flow_graph<Node, EdgeIterator>(
+    get_edges: impl Fn(Node) -> EdgeIterator,
+    get_cost: impl Fn(Node, Node) -> i64,
+    get_capacity: impl Fn(Node, Node) -> i64,
+    source: Node,
+    get_is_sink: impl Fn(Node) -> bool,
+    get_flow: impl Fn(Node, Node) -> i64,
+    reclaimable_cost: i64,
+) -> Option<Vec<Node>>
+where
+    Node: Copy + Eq + Hash + Debug + PartialOrd,
+    EdgeIterator: Iterator<Item = Node>,
+{
+    #[derive(PartialEq, Eq, Debug)]
+    struct OpenEntry<N> {
+        pub node: N,
+        pub cost: i64,
+        pub reclaimable_cost: i64,
+    }
+    impl<N: Eq> Ord for OpenEntry<N> {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            (other.cost - other.reclaimable_cost)
+                .cmp(&(self.cost - self.reclaimable_cost))
+                .then(other.cost.cmp(&self.cost))
+        }
+    }
+    impl<N: Eq> PartialOrd for OpenEntry<N> {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    struct ClosedEntry<N> {
+        pub parent: N,
+        pub cost: i64,
+        pub reclaimable_cost: i64,
+    }
+
+    let mut visited = HashMap::<Node, ClosedEntry<Node>>::new();
+    let mut open_list = BinaryHeap::<OpenEntry<Node>>::new();
+
+    let mut min_cost: Option<(i64, Node)> = None;
+
+    open_list.push(OpenEntry {
+        node: source,
+        cost: 0,
+        reclaimable_cost,
+    });
+    visited.insert(
+        source,
+        ClosedEntry {
+            parent: source,
+            cost: 0,
+            reclaimable_cost,
+        },
+    );
+
+    while let Some(e) = open_list.pop()
+
+        // while a better solution is possible
+        && min_cost.is_none_or(|(c, _)| c > e.cost - e.reclaimable_cost)
+    {
+        //
+        // optional: avoid exploring outdated branch
+        if visited.get(&e.node).is_some_and(|u| u.cost < e.cost) {
+            continue;
+        }
+
+        if get_is_sink(e.node) {
+            if min_cost.is_none_or(|(c, _)| c > e.cost) {
+                min_cost = Some((e.cost, e.node));
+            }
+
+            continue;
+        }
+
+        for to in get_edges(e.node) {
+            let edge_cost = get_cost(e.node, to);
+            let new_cost = e.cost + edge_cost;
+            let new_reclaimable_cost = e.reclaimable_cost + edge_cost.min(0);
+
+            let residual_flow = get_capacity(e.node, to) - get_flow(e.node, to);
+
+            if
+            // residual flow allows to pass
+            residual_flow >= 1
+
+            // it was not already visited
+            // or it with a less desirable history?
+            // ie: with a higher cost, or lower reclaimable // TODO think about this statement
+                && visited.get(&to).is_none_or(|u| {
+                    u.cost > new_cost
+                        || (u.cost == new_cost && u.reclaimable_cost < new_reclaimable_cost)
+                })
+            {
+                open_list.push(OpenEntry {
+                    node: to,
+                    cost: new_cost,
+                    reclaimable_cost: new_reclaimable_cost,
+                });
+                visited.insert(
+                    to,
+                    ClosedEntry {
+                        parent: e.node,
+                        cost: new_cost,
+                        reclaimable_cost: new_reclaimable_cost,
+                    },
+                );
+            }
+        }
+    }
+
+    min_cost.map(|(_, node)| {
+        //
+        // reconstruct the path
+        // from the end to the source
+
+        let mut p = node;
+        let mut out = vec![];
+        while let Some(n) = visited.get(&p) {
+            out.push(p);
+            p = n.parent;
+            if p == source {
                 break;
             }
-
-            for to in get_edges(from) {
-                if predecessor.contains_key(&to) {
-                    continue;
-                }
-
-                let residual_flow = get_capacity(from, to) + get_flow(&flow_map, to, from);
-                if residual_flow >= 1 {
-                    open_list.push_back(to);
-                    predecessor.insert(to, from);
-                }
-            }
         }
+        out.push(source);
 
-        predecessor.get(&sink_node).map(|_| {
-            let mut p = sink_node;
-            let mut out = vec![sink_node];
-            while let Some(n) = predecessor.get(&p) {
-                out.push(*n);
-                p = *n;
-                if p == source_node {
-                    break;
-                }
-            }
-            out.reverse();
-            out
-        })
-    } {
-        let path_flow = path
-            .iter()
-            .zip(path.iter().skip(1))
-            .fold(9999, |min, (from, to)| {
-                let residual_flow = get_capacity(*from, *to) + get_flow(&flow_map, *to, *from);
+        debug_assert!(
+            out.len() >= 1,
+            r#"reconstructed path in residual flow is not empty"#
+        );
+        debug_assert_eq!(
+            out.last(),
+            Some(&source),
+            r#"reconstructed path in residual flow ends in source"#
+        );
+        debug_assert_eq!(
+            out.first().map(|node| get_is_sink(*node)),
+            Some(true),
+            r#"reconstructed path in residual flow starts in sink"#
+        );
 
-                min.min(residual_flow)
-            });
-        for (from, to) in path.iter().zip(path.iter().skip(1)) {
-            add_flow(&mut flow_map, *from, *to, path_flow);
-        }
-    }
-
-    get_edges(sink_node).fold(0, |sum, from| {
-        sum + get_flow(&flow_map, from, sink_node) as u32
+        out
     })
-}
-
-type FlowMap = HashMap<(FlowNode, FlowNode), i32>;
-fn get_flow(map: &FlowMap, from: FlowNode, to: FlowNode) -> i32 {
-    if let FlowNode::IN(_) = from {
-        *(map.get(&(from, to)).unwrap_or(&0))
-    } else {
-        -*(map.get(&(to, from)).unwrap_or(&0))
-    }
-}
-fn add_flow(map: &mut FlowMap, from: FlowNode, to: FlowNode, delta: i32) -> () {
-    let value = get_flow(map, from, to) + delta;
-    if let FlowNode::IN(_) = from {
-        map.insert((from, to), value);
-    } else {
-        map.insert((to, from), -value);
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum FlowNode {
-    IN(Point),
-    OUT(Point),
-}
-
-// parse an ascii grid: '#' is a wall, 'S' the sink, 'D' the source, anything else is walkable
-#[cfg(test)]
-fn read_flow_grid(ascii: &str) -> (Grid<bool>, Point, Point) {
-    let lines: Vec<&str> = ascii
-        .lines()
-        .map(|l| l.trim())
-        .filter(|l| !l.is_empty())
-        .collect();
-
-    let mut grid = Grid::<bool>::create_with_value(lines[0].len() as i8, lines.len() as i8, false);
-    let mut sink = None;
-    let mut source = None;
-
-    for (y, line) in lines.iter().enumerate() {
-        for (x, c) in line.chars().enumerate() {
-            let p = Point::new(x as i8, y as i8);
-            grid.set(p, c != '#');
-            match c {
-                'S' => sink = Some(p),
-                'D' => source = Some(p),
-                _ => {}
-            }
-        }
-    }
-
-    (grid, sink.unwrap(), source.unwrap())
-}
-
-#[test]
-fn it_should_find_a_flow_of_1_when_sink_is_next_to_source() {
-    let (grid, sink, source) = read_flow_grid("SD");
-    assert_eq!(get_max_flow(&grid, sink, source), 1);
-}
-
-#[test]
-fn it_should_find_a_flow_of_1_for_a_dead_end() {
-    let (grid, sink, source) = read_flow_grid(
-        r#"
-        #S#
-        #.#
-        #D#
-        "#,
-    );
-    assert_eq!(get_max_flow(&grid, sink, source), 1);
-}
-
-#[test]
-fn it_should_find_a_flow_of_2_for_two_separate_corridors() {
-    let (grid, sink, source) = read_flow_grid(
-        r#"
-        .S.
-        .#.
-        .D.
-        "#,
-    );
-    assert_eq!(get_max_flow(&grid, sink, source), 2);
-}
-
-#[test]
-fn it_should_find_a_flow_of_1_when_paths_share_a_cell() {
-    // every path from D goes through the cell under S
-    let (grid, sink, source) = read_flow_grid(
-        r#"
-        #S#
-        #.#
-        ...
-        .D.
-        "#,
-    );
-    assert_eq!(get_max_flow(&grid, sink, source), 1);
-}
-
-#[test]
-fn it_should_reroute_the_first_path_to_find_a_flow_of_2() {
-    // the shortest path D -> up -> up -> up -> S blocks every second path
-    // the two disjoint paths only exist if the first one is rerouted
-    let (grid, sink, source) = read_flow_grid(
-        r#"
-        ###S..#
-        ###.#.#
-        #...#.#
-        #.#...#
-        #..D###
-        #######
-        "#,
-    );
-    assert_eq!(get_max_flow(&grid, sink, source), 2);
 }
