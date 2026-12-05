@@ -45,7 +45,7 @@ export const getPathToPose = (snake0: Snake, target: Snake, grid?: Grid) => {
   forbidden.slice(0, 3);
 
   const openList: M[] = [{ snake: snake0, w: 0 } as any];
-  const closeList: Snake[] = [];
+  const closeList = new Set<string>();
 
   while (openList.length) {
     const o = openList.shift()!;
@@ -84,14 +84,15 @@ export const getPathToPose = (snake0: Snake, target: Snake, grid?: Grid) => {
         !forbidden.some((p) => p.x === nx && p.y === ny)
       ) {
         const snake = nextSnake(o.snake, dx, dy);
+        const key = snake.join();
 
-        if (!closeList.some((s) => snakeEquals(snake, s))) {
+        if (!closeList.has(key)) {
           const w = o.w + 1;
           const h = Math.abs(nx - x) + Math.abs(ny - y);
           const f = w + h;
 
           sortPush(openList, { f, w, snake, parent: o }, (a, b) => a.f - b.f);
-          closeList.push(snake);
+          closeList.add(key);
         }
       }
     }
