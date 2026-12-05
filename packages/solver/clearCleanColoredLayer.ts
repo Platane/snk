@@ -10,7 +10,6 @@ import {
   getHeadY,
   getSnakeLength,
   nextSnake,
-  snakeEquals,
   snakeWillSelfCollide,
 } from "@snk/types/snake";
 import { around4, Point } from "@snk/types/point";
@@ -57,7 +56,7 @@ const getPathToNextPoint = (
   color: Color,
   points: Point[],
 ) => {
-  const closeList: Snake[] = [];
+  const closeList = new Set<string>();
   const openList: M[] = [{ snake: snake0 } as any];
 
   while (openList.length) {
@@ -79,9 +78,10 @@ const getPathToNextPoint = (
         getColorSafe(grid, x + dx, y + dy) <= color
       ) {
         const snake = nextSnake(o.snake, dx, dy);
+        const key = snake.join();
 
-        if (!closeList.some((s0) => snakeEquals(s0, snake))) {
-          closeList.push(snake);
+        if (!closeList.has(key)) {
+          closeList.add(key);
           openList.push({ snake, parent: o });
         }
       }

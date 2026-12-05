@@ -6,7 +6,6 @@ import {
   getHeadX,
   getHeadY,
   nextSnake,
-  snakeEquals,
   snakeWillSelfCollide,
 } from "@snk/types/snake";
 import { isOutside } from "./outside";
@@ -40,7 +39,7 @@ const getSnakeEscapePath = (
   color: Color,
 ) => {
   const openList: M[] = [{ snake: snake0, w: 0 } as any];
-  const closeList: Snake[] = [];
+  const closeList = new Set<string>();
 
   while (openList[0]) {
     const o = openList.shift()!;
@@ -55,11 +54,12 @@ const getSnakeEscapePath = (
 
       if (c <= color && !snakeWillSelfCollide(o.snake, a.x, a.y)) {
         const snake = nextSnake(o.snake, a.x, a.y);
+        const key = snake.join();
 
-        if (!closeList.some((s0) => snakeEquals(s0, snake))) {
+        if (!closeList.has(key)) {
           const w = o.w + 1 + +(c === color) * 1000;
           sortPush(openList, { snake, w, parent: o }, (a, b) => a.w - b.w);
-          closeList.push(snake);
+          closeList.add(key);
         }
       }
     }

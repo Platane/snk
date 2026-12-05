@@ -4,7 +4,6 @@ import {
   getHeadX,
   getHeadY,
   nextSnake,
-  snakeEquals,
   snakeWillSelfCollide,
 } from "@snk/types/snake";
 import { sortPush } from "./utils/sortPush";
@@ -19,7 +18,7 @@ type M = { parent: M | null; snake: Snake; w: number; h: number; f: number };
  */
 export const getPathTo = (grid: Grid, snake0: Snake, x: number, y: number) => {
   const openList: M[] = [{ snake: snake0, w: 0 } as any];
-  const closeList: Snake[] = [];
+  const closeList = new Set<string>();
 
   while (openList.length) {
     const c = openList.shift()!;
@@ -50,15 +49,16 @@ export const getPathTo = (grid: Grid, snake0: Snake, x: number, y: number) => {
         (!isInside(grid, nx, ny) || isEmpty(getColor(grid, nx, ny)))
       ) {
         const nsnake = nextSnake(c.snake, dx, dy);
+        const key = nsnake.join();
 
-        if (!closeList.some((s) => snakeEquals(nsnake, s))) {
+        if (!closeList.has(key)) {
           const w = c.w + 1;
           const h = Math.abs(nx - x) + Math.abs(ny - y);
           const f = w + h;
           const o = { snake: nsnake, parent: c, w, h, f };
 
           sortPush(openList, o, (a, b) => a.f - b.f);
-          closeList.push(nsnake);
+          closeList.add(key);
         }
       }
     }
