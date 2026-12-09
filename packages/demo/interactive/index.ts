@@ -50,12 +50,24 @@ const createForm = ({
   form.addEventListener("submit", (event) => {
     event.preventDefault();
 
-    onSubmit(input.value)
+    const userName = input.value.trim();
+
+    if (!userName) {
+      form.appendChild(label);
+      label.innerText = "please enter a github user name";
+      input.focus();
+      return;
+    }
+
+    onSubmit(userName)
       .finally(() => {
         clearTimeout(timeout);
       })
       .catch((err) => {
         label.innerText = "error :(";
+        input.disabled = false;
+        submit.disabled = false;
+        input.focus();
         throw err;
       });
 
