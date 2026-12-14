@@ -4,10 +4,12 @@
 pub mod best_tunnel;
 pub mod cost;
 // #[cfg(test)]
+pub mod block_cut_tree;
 mod debug_world;
 pub mod exit_grid;
 #[cfg(test)]
 mod fitness;
+pub mod longest_path_in_pocket;
 pub mod max_flow;
 pub mod max_flow_exp;
 pub mod max_flow_in_grid;

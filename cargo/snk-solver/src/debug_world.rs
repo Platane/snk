@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 const DOT_BLOCKS: &'static str = "·░▒▓█";
 
-fn get_dot_block(color: Color) -> char {
+pub fn get_dot_block(color: Color) -> char {
     DOT_BLOCKS.chars().skip(color as usize).next().unwrap()
 }
 

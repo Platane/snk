@@ -64,6 +64,15 @@ impl Direction {
         }
     }
 
+    pub fn get_counter_clock_rotated(&self) -> Direction {
+        match self {
+            Direction::UP => Direction::LEFT,
+            Direction::LEFT => Direction::DOWN,
+            Direction::DOWN => Direction::RIGHT,
+            Direction::RIGHT => Direction::UP,
+        }
+    }
+
     pub fn iter() -> impl Iterator<Item = Direction> {
         DIRECTIONS.iter().map(|dir| dir.clone())
     }

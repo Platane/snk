@@ -1,5 +1,5 @@
 use snk_grid::{
-    color::Color::{self, Color3},
+    color::Color,
     direction::{DIRECTIONS, add_direction},
     grid::Grid,
     point::Point,
@@ -62,7 +62,7 @@ pub fn get_max_flow_in_grid(
             .filter(|next_point| {
                 color_grid
                     .get_inside(*next_point)
-                    .is_some_and(|c| c < Color3)
+                    .is_some_and(|c| c < Color::Color4)
             })
             .chain(std::iter::once(p))
             .map(move |next_point| match from {
